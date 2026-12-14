@@ -118,14 +118,26 @@ test_that("the generated wrapper runs standalone through the bridge (engine-pari
     dependentB = "Sepal.Width",
     showMeta   = TRUE
   ))
-  testthat::expect_s3_class(res, "jaspResultsR")
+  # jaspBase 0.20.8 and later give the results as R objects (tables as data.frames), with the
+  # results json in jaspBase::resultsJson(); an older jaspBase gives jaspResults itself.
+  if (inherits(res, "jaspResultsR")) {
+    json <- res$.__enclos_env__$private$getResults()
+  } else {
+    testthat::expect_s3_class(res, "jaspContainerWrapper")
+    json <- jaspBase::resultsJson(res)
+
+    # the R objects have the plain column names too
+    expect_s3_class(res$selectedVariables, "data.frame")
+    expect_setequal(as.character(res$selectedVariables$variable), c("Sepal.Length", "Sepal.Width"))
+    expect_setequal(as.character(res$selectedVariables$dataSetName), c("Alpha", "Beta"))
+  }
 
   # Decode the results payload the way jaspTools does (jaspSyntax::decodeJsonText) and assert
   # the run actually routed BOTH datasets: the zoo's selected-variables table carries both
   # columns, each attributed to its own dataset, the metaDump prints the PROVENANCE_AUDIT
   # marker (no .filterIds member, no dataSetId/filterId keys in .meta reached R), and
   # no raw encoded column token survives the decode.
-  json <- jaspSyntax::decodeJsonText(res$.__enclos_env__$private$getResults())
+  json <- jaspSyntax::decodeJsonText(json)
   results <- jsonlite::fromJSON(json, simplifyVector = TRUE)
 
   flat <- paste(json, collapse = " ")
